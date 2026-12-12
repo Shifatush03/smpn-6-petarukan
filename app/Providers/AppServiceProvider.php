@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -36,6 +38,10 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perDay(30)->by($request->ip()),
             ];
         });
+
+        RateLimiter::for('backup', fn (Request $request) => Limit::perMinute(2)->by($request->ip()));
+
+        Gate::define('manage-users', fn (User $user) => $user->isAdmin());
 
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->ip()));
     }

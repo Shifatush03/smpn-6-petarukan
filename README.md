@@ -24,9 +24,11 @@ School news portal for SMP Negeri 6 Petarukan (Pemalang). Visitors read news, br
 ```
 app/
   Http/
-    Controllers/Api/     AdminAuthController, ArticleController, CommentController
+    Controllers/Api/     Admin auth, articles, comments, gallery, users, activity log, backup
+    Controllers/         PublicPageController (home, /berita/{slug}, sitemap, RSS, robots)
+    Controllers/Concerns ProcessesImages (resize, thumbnails, strips EXIF)
     Middleware/          SecurityHeaders
-  Models/                Article, ArticleGallery, Comment, User
+  Models/                Article, ArticleGallery, Comment, GalleryPhoto, User
   Providers/             AppServiceProvider (rate limiters)
 config/portal.php        Initial admin account settings
 database/
@@ -43,9 +45,11 @@ tests/Feature/           AdminLoginTest, ArticleSecurityTest
 - **articles**: category, subbadge, title, author, date_label, read_time, image, caption, tags (JSON), body_html, is_draft, is_archived
 - **article_galleries**: belongs to an article; url, caption, sort_order (the first photo is the main image)
 - **comments**: belongs to an article; name, role, text
-- **users**: the admin accounts
+- **gallery_photos**: standalone school gallery photos not tied to a news article; album, caption, path (file stored in `storage/app/public/galeri`)
+- **users**: admin accounts with a `role` (`admin` or `editor`)
+- **activity_logs**: who did what (login, content changes, account changes, backups). Entries older than 6 months are pruned.
 
-Deleting an article also deletes its gallery rows and comments (cascade).
+Deleting an article also deletes its gallery rows, comments and photo files. Articles have a permanent `slug` (public URL `/berita/{slug}`) that does not change when the title is edited.
 
 ## Local setup
 
@@ -81,11 +85,22 @@ The seeder only creates the admin if that email does not exist yet. It never ove
 php artisan tinker --execute="App\Models\User::where('email','you@example.com')->update(['password'=>Hash::make('NEW-PASSWORD')]);"
 ```
 
+## Roles
+
+| Role | Can do |
+|---|---|
+| **Editor** | Write/edit/publish/archive/delete news, manage gallery photos, delete comments, change their own password |
+| **Admin** | Everything an editor can, plus manage accounts (create, edit, reset password, delete), read the activity log and download backups |
+
+Safeguards: you cannot delete your own account, and the last Admin cannot be demoted or deleted. Resetting a password, changing a role or deleting an account signs that user out everywhere.
+
 ## Using the site
 
 1. Open the site and use the **Mode Admin** button in the footer.
 2. Sign in with the admin **email** and password.
 3. As admin you can create news (with photos), save drafts, publish, archive, restore, delete, and delete comments.
+4. The admin toolbar above the news list has **Kata Sandi** (everyone) and, for Admins, **Akun**, **Log** and **Backup**.
+5. In the **Galeri Dokumentasi Kegiatan** section, the **Tambah Foto Galeri** button uploads photos into a named album (new or existing). Each admin-uploaded photo shows a delete button. Albums appear as filter buttons next to the news albums.
 
 ## API reference
 
@@ -95,8 +110,11 @@ All routes are under `/api`, return JSON and use the `web` session (send `X-CSRF
 
 | Method | Path | Description | Limit |
 |---|---|---|---|
-| GET | `/articles` | List published articles (admins also get drafts and archived) | 120/min per IP |
+| GET | `/articles?limit=30&offset=0` | Article summaries (no body/comments) plus `meta` (`total`, `has_more`, `counts`). Admins also get drafts and archived. `limit` max 100. | 120/min per IP |
+| GET | `/articles/{slug}` | Full article: body, gallery, comments (404 for drafts/archived unless admin) | |
+| GET | `/articles/search?q=` | Search title, category, tags, caption and body (max 30 results) | |
 | POST | `/articles/{article}/comments` | Add a comment (`name`, `role`, `text` 10-600 chars). Returns 404 for draft/archived articles. | 3/min and 30/day per IP |
+| GET | `/gallery` | List standalone gallery photos (`id`, `album`, `caption`, `url`) | 120/min per IP |
 | GET | `/admin/me` | Current session state | |
 | POST | `/admin/login` | `email`, `password` | 5/min per email+IP, 20/min per IP |
 | POST | `/admin/logout` | End the session | |
@@ -110,18 +128,59 @@ All routes are under `/api`, return JSON and use the `web` session (send `X-CSRF
 | PATCH | `/articles/{article}/status` | Set `is_draft` and/or `is_archived` |
 | DELETE | `/articles/{article}` | Delete an article |
 | DELETE | `/comments/{comment}` | Delete a comment |
+| POST | `/gallery` | Upload gallery photos: `album` (required), `caption` (optional), `photos[]` (1-20 images, 2.5 MB each) |
+| DELETE | `/gallery/{galleryPhoto}` | Delete a gallery photo and its file |
+| PUT | `/admin/password` | Change own password (`current_password`, `password`, `password_confirmation`) |
+
+### Admin role only
+
+| Method | Path | Description |
+|---|---|---|
+| GET/POST | `/admin/users` | List / create accounts (`name`, `email`, `role`, `password`) |
+| PUT/DELETE | `/admin/users/{user}` | Update (password optional) / delete an account |
+| GET | `/admin/activity-logs?limit=100` | Recent activity |
+| GET | `/admin/backup` | Download a `.zip` with all data and photos (2/min) |
+
+### Public pages and feeds
+
+`/berita/{slug}` (shareable article page with Open Graph tags and JSON-LD), `/sitemap.xml`, `/rss.xml`, `/robots.txt`.
+
+### Photos
+
+Uploaded photos are re-encoded: longest side limited to 1600 px, a 480 px thumbnail is generated, and EXIF/GPS metadata is stripped. Maximum upload is 2.5 MB and 5000x5000 px.
+
+## Backup and restore
+
+Admins download a backup from the toolbar (**Backup**). The zip contains `database.json` (all tables, including password hashes, so keep it private) and `files/` (all uploaded photos). To restore on any installation with the same code:
+
+```bash
+php artisan portal:restore path/to/backup-portal-YYYYMMDD-HHMMSS.zip
+```
+
+This **replaces** all current data and photos (it asks for confirmation; `--force` skips it). Run `php artisan migrate` first on a fresh server.
+
+## Scheduled tasks
+
+Old activity logs are removed by `model:prune`, scheduled daily. The server needs the Laravel scheduler cron entry:
+
+```
+* * * * * cd /path/to/project && php artisan schedule:run >> /dev/null 2>&1
+```
 
 ## Security notes
 
 - **Login** is rate-limited. Sessions are regenerated on login.
 - **Article HTML** is sanitized on the server (`ArticleController::sanitizeBodyHtml`). Only a small allow-list of tags and attributes is kept. Scripts, event handlers, iframes and `javascript:` URLs are removed.
+- **Activity log** records logins (including failed ones), content changes, account changes and backups.
 - **Front-end** output is escaped with `escapeHtml()` (including quotes) before it is put into `innerHTML`.
-- **Uploads** accept images only and are stored under `storage/app/public/berita`.
+- **Uploads** accept images only, are re-encoded (no metadata kept) and stored under `storage/app/public/berita` and `galeri`.
 - **Headers** from `SecurityHeaders`: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, and HSTS on HTTPS.
-- Every user in the `users` table is a full admin. There is no registration route.
+- Accounts are created only by an Admin. Passwords need 10+ characters with letters and numbers. There is no public registration route.
 - Not done: Content-Security-Policy (the page uses the Tailwind CDN and inline scripts) and Subresource Integrity for CDN files.
 
 ## Production checklist
+
+Step-by-step deployment guide (in Indonesian): see [DEPLOY.md](DEPLOY.md).
 
 - [ ] `APP_ENV=production`, `APP_DEBUG=false`
 - [ ] `SESSION_SECURE_COOKIE=true` (site served over HTTPS)
@@ -138,7 +197,7 @@ All routes are under `/api`, return JSON and use the `web` session (send `X-CSRF
 php artisan test
 ```
 
-The tests use an in-memory SQLite database and cover admin login, rate limits, HTML sanitizing, draft visibility and security headers.
+The tests use an in-memory SQLite database and cover admin login, roles and accounts, rate limits, HTML sanitizing, draft visibility, listing/search/slugs, image processing, backup/restore, public pages (OG tags, sitemap, RSS) and security headers.
 
 ## Conventions
 

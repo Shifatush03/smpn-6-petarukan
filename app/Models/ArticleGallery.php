@@ -10,6 +10,7 @@ class ArticleGallery extends Model
     protected $fillable = [
         'article_id',
         'url',
+        'thumb_url',
         'caption',
         'sort_order',
     ];

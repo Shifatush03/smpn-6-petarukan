@@ -4,8 +4,47 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Portal Berita & Profil Sekolah - SMP Negeri 6 Petarukan</title>
-    <meta name="description" content="Portal Berita Resmi, Informasi Kegiatan, Prestasi Siswa, dan Profil SMP Negeri 6 Petarukan, Kabupaten Pemalang, Jawa Tengah.">
+@php
+        $siteName = 'SMP Negeri 6 Petarukan';
+        $seoTitle = $article ? $article->title.' - '.$siteName : 'Portal Berita & Profil Sekolah - '.$siteName;
+        $seoDescription = $article
+            ? \Illuminate\Support\Str::limit(trim(html_entity_decode(strip_tags($article->body_html))), 160)
+            : 'Portal Berita Resmi, Informasi Kegiatan, Prestasi Siswa, dan Profil SMP Negeri 6 Petarukan, Kabupaten Pemalang, Jawa Tengah.';
+        $seoUrl = $article ? url('/berita/'.$article->slug) : url('/');
+        $seoImage = $article
+            ? (preg_match('#^https?://#', $article->image) ? $article->image : url($article->image))
+            : url('/Gambar/DSC04281.JPG');
+    @endphp
+    <title>{{ $seoTitle }}</title>
+    <meta name="description" content="{{ $seoDescription }}">
+    <link rel="canonical" href="{{ $seoUrl }}">
+    <link rel="alternate" type="application/rss+xml" title="Berita {{ $siteName }}" href="{{ url('/rss.xml') }}">
+    <meta property="og:site_name" content="{{ $siteName }}">
+    <meta property="og:locale" content="id_ID">
+    <meta property="og:type" content="{{ $article ? 'article' : 'website' }}">
+    <meta property="og:title" content="{{ $seoTitle }}">
+    <meta property="og:description" content="{{ $seoDescription }}">
+    <meta property="og:url" content="{{ $seoUrl }}">
+    <meta property="og:image" content="{{ $seoImage }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ $seoTitle }}">
+    <meta name="twitter:description" content="{{ $seoDescription }}">
+    <meta name="twitter:image" content="{{ $seoImage }}">
+    @if ($article)
+        <meta property="article:published_time" content="{{ $article->created_at->toIso8601String() }}">
+        <meta property="article:section" content="{{ $article->category }}">
+        <script type="application/ld+json">{!! json_encode([
+            '@context' => 'https://schema.org',
+            '@type' => 'NewsArticle',
+            'headline' => $article->title,
+            'image' => [$seoImage],
+            'datePublished' => $article->created_at->toIso8601String(),
+            'dateModified' => $article->updated_at->toIso8601String(),
+            'author' => ['@type' => 'Organization', 'name' => $article->author],
+            'publisher' => ['@type' => 'Organization', 'name' => $siteName],
+            'mainEntityOfPage' => $seoUrl,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
+    @endif
 
     <!-- Google Fonts: Plus Jakarta Sans & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,7 +52,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 
     <!-- Font Awesome 6 -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer">
 
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -117,7 +156,7 @@
         <div class="bg-brand-cream w-full max-w-3xl rounded-2xl shadow-2xl border border-brand-blueSoft/70 overflow-hidden my-8" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-brand-navyDark via-brand-navy to-[#4E6BA8] px-6 py-5 text-white flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-brand-lime text-slate-900 flex items-center justify-center shadow-sm">
+                    <div id="info-modal-icon-wrap" class="w-10 h-10 rounded-xl bg-brand-lime text-slate-900 flex items-center justify-center shadow-sm overflow-hidden">
                         <i id="info-modal-icon" class="fa-solid fa-school text-lg"></i>
                     </div>
                     <div>
@@ -177,6 +216,130 @@
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Modal Tambah Foto Galeri (Admin) -->
+    <div id="gallery-upload-modal" class="fixed inset-0 z-50 hidden bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4" onclick="closeGalleryUploadModal()">
+        <div class="bg-brand-cream w-full max-w-md rounded-2xl shadow-2xl border border-brand-blueSoft/70 overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-brand-navyDark via-brand-navy to-[#4E6BA8] px-6 py-4 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-brand-lime text-slate-900 flex items-center justify-center">
+                        <i class="fa-solid fa-images"></i>
+                    </div>
+                    <div>
+                        <span class="text-[10px] uppercase tracking-wider font-bold text-brand-lime block">Mode Admin</span>
+                        <h3 class="font-heading font-extrabold text-base text-white">Tambah Foto Galeri</h3>
+                    </div>
+                </div>
+                <button type="button" onclick="closeGalleryUploadModal()" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-brand-lime hover:text-slate-900 text-white flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form onsubmit="handleGalleryUploadSubmit(event)" class="p-6 space-y-4 text-sm">
+                <div>
+                    <label for="gallery-album-input" class="block font-bold text-slate-800 mb-1">Nama Album *</label>
+                    <input id="gallery-album-input" list="gallery-album-datalist" type="text" required maxlength="100" placeholder="Contoh: Upacara Bendera" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-blueSoft text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-navy">
+                    <datalist id="gallery-album-datalist"></datalist>
+                    <p class="text-[11px] text-slate-500 mt-1">Pilih album yang sudah ada atau ketik nama album baru.</p>
+                </div>
+                <div>
+                    <label for="gallery-caption-input" class="block font-bold text-slate-800 mb-1">Keterangan Foto</label>
+                    <input id="gallery-caption-input" type="text" maxlength="255" placeholder="Opsional, dipakai untuk semua foto yang diunggah" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-blueSoft text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-navy">
+                </div>
+                <div>
+                    <label for="gallery-files-input" class="block font-bold text-slate-800 mb-1">Foto *</label>
+                    <input id="gallery-files-input" type="file" multiple required accept=".jpg,.jpeg,.png,.webp" onchange="handleGalleryFilesChange(event)" class="w-full px-3 py-2 rounded-xl bg-white border border-brand-blueSoft text-xs text-slate-700">
+                    <p id="gallery-files-info" class="text-[11px] text-slate-500 mt-1">JPG, PNG, atau WEBP. Maksimal 20 foto, masing-masing 2,5 MB.</p>
+                </div>
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" onclick="closeGalleryUploadModal()" class="px-4 py-2 rounded-xl bg-white hover:bg-brand-blueLight border border-brand-blueSoft text-slate-700 font-semibold transition">
+                        Batal
+                    </button>
+                    <button id="gallery-upload-submit-btn" type="submit" class="px-5 py-2 rounded-xl bg-brand-navy hover:bg-brand-navyDark text-white font-bold transition">
+                        Unggah Foto
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="password-modal" class="fixed inset-0 z-50 hidden bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4" onclick="closePasswordModal()">
+        <div class="bg-brand-cream w-full max-w-md rounded-2xl shadow-2xl border border-brand-blueSoft/70 overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-brand-navyDark via-brand-navy to-[#4E6BA8] px-6 py-4 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-brand-lime text-slate-900 flex items-center justify-center"><i class="fa-solid fa-key"></i></div>
+                    <div>
+                        <span class="text-[10px] uppercase tracking-wider font-bold text-brand-lime block">Mode Admin</span>
+                        <h3 class="font-heading font-extrabold text-base text-white">Ganti Kata Sandi</h3>
+                    </div>
+                </div>
+                <button type="button" onclick="closePasswordModal()" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-brand-lime hover:text-slate-900 text-white flex items-center justify-center transition" aria-label="Tutup"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form onsubmit="handlePasswordSubmit(event)" class="p-6 space-y-4 text-sm">
+                <div><label for="pw-current" class="block font-bold text-slate-800 mb-1">Kata Sandi Saat Ini *</label><input id="pw-current" type="password" required autocomplete="current-password" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-blueSoft text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-navy"></div>
+                <div><label for="pw-new" class="block font-bold text-slate-800 mb-1">Kata Sandi Baru *</label><input id="pw-new" type="password" required minlength="10" autocomplete="new-password" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-blueSoft text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-navy"><p class="text-[11px] text-slate-500 mt-1">Minimal 10 karakter, mengandung huruf dan angka.</p></div>
+                <div><label for="pw-confirm" class="block font-bold text-slate-800 mb-1">Ulangi Kata Sandi Baru *</label><input id="pw-confirm" type="password" required minlength="10" autocomplete="new-password" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-blueSoft text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-navy"></div>
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" onclick="closePasswordModal()" class="px-4 py-2 rounded-xl bg-white hover:bg-brand-blueLight border border-brand-blueSoft text-slate-700 font-semibold transition">Batal</button>
+                    <button id="pw-submit-btn" type="submit" class="px-5 py-2 rounded-xl bg-brand-navy hover:bg-brand-navyDark text-white font-bold transition">Simpan Kata Sandi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="users-modal" class="fixed inset-0 z-50 hidden bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4" onclick="closeUsersModal()">
+        <div class="bg-brand-cream w-full max-w-2xl rounded-2xl shadow-2xl border border-brand-blueSoft/70 overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-brand-navyDark via-brand-navy to-[#4E6BA8] px-6 py-4 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-brand-lime text-slate-900 flex items-center justify-center"><i class="fa-solid fa-users-gear"></i></div>
+                    <div>
+                        <span class="text-[10px] uppercase tracking-wider font-bold text-brand-lime block">Mode Admin</span>
+                        <h3 class="font-heading font-extrabold text-base text-white">Kelola Akun Admin</h3>
+                    </div>
+                </div>
+                <button type="button" onclick="closeUsersModal()" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-brand-lime hover:text-slate-900 text-white flex items-center justify-center transition" aria-label="Tutup"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-6 space-y-5 text-sm max-h-[75vh] overflow-y-auto">
+                <div id="users-list" class="space-y-2"></div>
+                <form id="user-form" onsubmit="handleUserFormSubmit(event)" class="space-y-3 border-t border-brand-blueSoft/50 pt-4">
+                    <h4 id="user-form-title" class="font-heading font-bold text-slate-900">Tambah Akun Baru</h4>
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div><label for="user-name-input" class="block font-bold text-slate-800 mb-1">Nama *</label><input id="user-name-input" type="text" required maxlength="100" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-blueSoft text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-navy"></div>
+                        <div><label for="user-email-input" class="block font-bold text-slate-800 mb-1">Email *</label><input id="user-email-input" type="email" required maxlength="255" autocomplete="off" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-blueSoft text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-navy"></div>
+                        <div><label for="user-role-select" class="block font-bold text-slate-800 mb-1">Peran *</label>
+                            <select id="user-role-select" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-blueSoft text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-navy">
+                                <option value="editor">Editor (berita, galeri, komentar)</option>
+                                <option value="admin">Admin (semua, termasuk akun &amp; backup)</option>
+                            </select></div>
+                        <div><label for="user-password-input" class="block font-bold text-slate-800 mb-1">Kata Sandi <span id="user-password-hint">*</span></label><input id="user-password-input" type="password" minlength="10" autocomplete="new-password" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-brand-blueSoft text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-navy"></div>
+                    </div>
+                    <p class="text-[11px] text-slate-500">Kata sandi minimal 10 karakter, mengandung huruf dan angka. Saat mengubah akun, kosongkan kata sandi bila tidak ingin diganti.</p>
+                    <div class="flex justify-end gap-2">
+                        <button id="user-form-cancel" type="button" onclick="resetUserForm()" class="hidden px-4 py-2 rounded-xl bg-white hover:bg-brand-blueLight border border-brand-blueSoft text-slate-700 font-semibold transition">Batal Ubah</button>
+                        <button id="user-form-submit" type="submit" class="px-5 py-2 rounded-xl bg-brand-navy hover:bg-brand-navyDark text-white font-bold transition">Tambah Akun</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div id="activity-modal" class="fixed inset-0 z-50 hidden bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4" onclick="closeActivityModal()">
+        <div class="bg-brand-cream w-full max-w-2xl rounded-2xl shadow-2xl border border-brand-blueSoft/70 overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-brand-navyDark via-brand-navy to-[#4E6BA8] px-6 py-4 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-brand-lime text-slate-900 flex items-center justify-center"><i class="fa-solid fa-clock-rotate-left"></i></div>
+                    <div>
+                        <span class="text-[10px] uppercase tracking-wider font-bold text-brand-lime block">Mode Admin</span>
+                        <h3 class="font-heading font-extrabold text-base text-white">Log Aktivitas Admin</h3>
+                    </div>
+                </div>
+                <button type="button" onclick="closeActivityModal()" class="w-8 h-8 rounded-lg bg-white/15 hover:bg-brand-lime hover:text-slate-900 text-white flex items-center justify-center transition" aria-label="Tutup"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-6 text-sm max-h-[75vh] overflow-y-auto">
+                <p class="text-[11px] text-slate-500 mb-3">100 aktivitas terakhir. Catatan lebih dari 6 bulan dihapus otomatis.</p>
+                <div id="activity-list" class="space-y-1.5"></div>
+            </div>
         </div>
     </div>
 
@@ -446,7 +609,7 @@
                                 </span>
                                 <span id="article-draft-badge" class="hidden items-center gap-1.5 px-3 py-1 rounded-full bg-sky-100 text-sky-900 border border-sky-300 text-xs font-bold">
                                     <i class="fa-solid fa-file-pen text-[10px]"></i>
-                                    <span>Draf (Belum Publik)</span>
+                                    <span>Draft (Belum Publik)</span>
                                 </span>
                                 <span id="article-archive-badge" class="hidden items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold">
                                     <i class="fa-solid fa-box-archive text-[10px]"></i>
@@ -509,6 +672,10 @@
                                     <span>Galeri Dokumentasi Kegiatan</span>
                                 </h3>
                                 <div class="flex items-center gap-2">
+                                    <button id="gallery-admin-add-btn" type="button" onclick="openGalleryUploadModal()" class="hidden px-2.5 py-1 rounded-lg bg-brand-lime hover:bg-brand-blueSoft text-slate-900 text-xs font-extrabold transition items-center gap-1.5">
+                                        <i class="fa-solid fa-circle-plus text-[11px]"></i>
+                                        <span>Tambah Foto Galeri</span>
+                                    </button>
                                     <button id="gallery-layout-toggle" type="button" onclick="toggleGalleryLayoutMode()" class="px-2.5 py-1 rounded-lg bg-brand-blueLight hover:bg-brand-blueSoft text-slate-900 text-xs font-bold transition flex items-center gap-1.5">
                                         <i class="fa-solid fa-sliders text-[11px]"></i>
                                         <span id="gallery-layout-label">Mode Geser</span>
@@ -634,9 +801,16 @@
                             Arsip (<span id="admin-archived-count">0</span>)
                         </button>
                     </div>
+                    <div id="admin-tools-bar" class="hidden items-center gap-1.5 mb-3 text-[11px] font-bold flex-wrap">
+                        <button type="button" onclick="openPasswordModal()" class="px-2.5 py-1 rounded-lg bg-brand-cream hover:bg-brand-blueLight text-slate-700 border border-brand-blueSoft/60 transition inline-flex items-center gap-1.5"><i class="fa-solid fa-key text-[10px]"></i><span>Kata Sandi</span></button>
+                        <button type="button" data-admin-role-only onclick="openUsersModal()" class="px-2.5 py-1 rounded-lg bg-brand-cream hover:bg-brand-blueLight text-slate-700 border border-brand-blueSoft/60 transition hidden inline-flex items-center gap-1.5"><i class="fa-solid fa-users-gear text-[10px]"></i><span>Akun</span></button>
+                        <button type="button" data-admin-role-only onclick="openActivityModal()" class="px-2.5 py-1 rounded-lg bg-brand-cream hover:bg-brand-blueLight text-slate-700 border border-brand-blueSoft/60 transition hidden inline-flex items-center gap-1.5"><i class="fa-solid fa-clock-rotate-left text-[10px]"></i><span>Log</span></button>
+                        <button id="admin-backup-btn" type="button" data-admin-role-only onclick="downloadBackup()" class="px-2.5 py-1 rounded-lg bg-brand-cream hover:bg-brand-blueLight text-slate-700 border border-brand-blueSoft/60 transition hidden inline-flex items-center gap-1.5"><i class="fa-solid fa-download text-[10px]"></i><span>Backup</span></button>
+                    </div>
                     <div id="latest-news-list" class="space-y-4">
                         <div class="p-4 rounded-xl bg-brand-cream border border-brand-blueSoft/50 text-xs text-slate-500 text-center">Memuat berita dari server...</div>
                     </div>
+                    <div id="load-more-news-wrap" class="hidden mt-4"></div>
                 </div>
 
                 <div class="bg-white rounded-2xl shadow-sm border border-brand-blueSoft/60 p-5">
@@ -781,7 +955,7 @@
                         <label for="new-berita-status" class="block font-bold text-slate-800 mb-1">Status *</label>
                         <select id="new-berita-status" class="w-full px-3 py-2.5 rounded-xl bg-white border border-brand-blueSoft text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-navy">
                             <option value="published">Terbit (Publik)</option>
-                            <option value="draft">Simpan sebagai Draf</option>
+                            <option value="draft">Simpan sebagai Draft</option>
                         </select>
                     </div>
                     <div>
@@ -835,7 +1009,7 @@
                     </button>
                     <button id="berita-submit-btn" type="submit" class="px-5 py-2.5 rounded-xl bg-brand-navy hover:bg-brand-navyDark text-white font-bold shadow-sm transition flex items-center gap-2">
                         <i class="fa-solid fa-floppy-disk text-xs text-brand-lime"></i>
-                        <span id="berita-submit-label">Simpan ke Database</span>
+                        <span id="berita-submit-label">Upload</span>
                     </button>
                 </div>
             </form>
@@ -960,6 +1134,7 @@
     <script>
         const API_BASE = '/api';
         const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const INITIAL_ARTICLE_SLUG = {{ \Illuminate\Support\Js::from($article?->slug) }};
 
         async function apiRequest(endpoint, options = {}) {
             const headers = {
@@ -984,6 +1159,16 @@
                 ? await response.json()
                 : { message: await response.text() };
 
+            if (response.status === 419) {
+                showToast('Sesi halaman kedaluwarsa. Halaman dimuat ulang...');
+                setTimeout(() => window.location.reload(), 1500);
+            } else if (response.status === 401 && isAdminMode && !endpoint.startsWith('/admin/login')) {
+                isAdminMode = false;
+                currentUser = null;
+                applyAdminModeUI();
+                showToast('Sesi login berakhir. Silakan masuk lagi.');
+            }
+
             if (!response.ok) {
                 const firstError = payload.errors
                     ? Object.values(payload.errors).flat()[0]
@@ -999,6 +1184,10 @@
                 'lightbox-modal',
                 'info-modal',
                 'admin-login-modal',
+                'gallery-upload-modal',
+                'password-modal',
+                'users-modal',
+                'activity-modal',
                 'berita-input-modal',
                 'header-search-modal',
                 'confirm-action-modal'
@@ -1206,6 +1395,14 @@
         let articlesData = [];
         const commentsByArticle = {};
         let currentArticleId = null;
+        let currentArticleSlug = null;
+        let currentUser = null;
+        let articleListOffset = 0;
+        let articleMeta = { total: 0, has_more: false, counts: null };
+        let extraArticles = [];
+        let initialSlugHandled = false;
+        let urlSyncEnabled = false;
+        const ARTICLE_PAGE_SIZE = 30;
         let activeAccordionCategory = null;
 
         function getPublishedArticles() {
@@ -1239,45 +1436,172 @@
             `).join('');
         }
 
+        function normalizeArticle(item) {
+            return {
+                id: Number(item.id),
+                slug: item.slug || '',
+                isDraft: Boolean(item.isDraft ?? item.is_draft),
+                isArchived: Boolean(item.isArchived ?? item.is_archived),
+                category: item.category || 'Kegiatan Siswa',
+                subbadge: item.subbadge || item.category || 'Informasi',
+                title: item.title || '',
+                author: item.author || 'Tim Jurnalistik & Humas SMPN 6 Petarukan',
+                date: item.date || item.date_label || '',
+                readTime: item.readTime || item.read_time || '3 menit baca',
+                image: item.image || '/Gambar/DSC04281.JPG',
+                thumb: item.thumb || item.image || '/Gambar/DSC04281.JPG',
+                caption: item.caption || item.title || '',
+                tags: Array.isArray(item.tags) ? item.tags : [],
+                commentCount: Number(item.commentCount || 0),
+                gallery: Array.isArray(item.gallery) ? item.gallery : [],
+                bodyHtml: '',
+                detailLoaded: false,
+                detailPromise: null
+            };
+        }
+
+        function mapComment(c) {
+            return {
+                id: String(c.id),
+                initials: c.initials || (c.name || 'SM').split(/\s+/).map(n => n[0] || '').join('').substring(0, 2).toUpperCase() || 'SM',
+                name: c.name || 'Pengunjung',
+                role: c.role || 'Masyarakat Umum',
+                time: c.time || c.created_at || '',
+                text: c.text || ''
+            };
+        }
+
+        function findArticle(id) {
+            return articlesData.find(a => a.id === id) || extraArticles.find(a => a.id === id) || null;
+        }
+
+        function applyArticleDetail(article, detail) {
+            article.bodyHtml = detail.bodyHtml || '';
+            if (Array.isArray(detail.gallery)) article.gallery = detail.gallery;
+            commentsByArticle[article.id] = (Array.isArray(detail.comments) ? detail.comments : []).map(mapComment);
+            article.commentCount = commentsByArticle[article.id].length;
+            article.detailLoaded = true;
+        }
+
+        async function fetchArticleBySlug(slug) {
+            try {
+                const detail = await apiRequest(`/articles/${encodeURIComponent(slug)}`, { method: 'GET' });
+                const article = normalizeArticle(detail);
+                applyArticleDetail(article, detail);
+                return article;
+            } catch (err) {
+                return null;
+            }
+        }
+
+        function ensureArticleDetail(article) {
+            if (article.detailLoaded) return Promise.resolve();
+            if (!article.detailPromise) {
+                article.detailPromise = (async () => {
+                    try {
+                        const detail = await apiRequest(`/articles/${encodeURIComponent(article.slug)}`, { method: 'GET' });
+                        applyArticleDetail(article, detail);
+                        if (currentArticleId === article.id) {
+                            renderArticleBody(article);
+                            renderCommentsSection();
+                        }
+                    } catch (err) {
+                        showToast(err.message || 'Gagal memuat isi berita.');
+                    } finally {
+                        article.detailPromise = null;
+                    }
+                })();
+            }
+            return article.detailPromise;
+        }
+
+        function renderArticleBody(article) {
+            document.getElementById('article-body').innerHTML = article.detailLoaded
+                ? article.bodyHtml
+                : `<p class="text-slate-400">Memuat isi berita...</p>`;
+        }
+
+        function syncArticleUrl(article) {
+            if (!urlSyncEnabled) return;
+            const hasPublicUrl = Boolean(article.slug) && !article.isDraft && !article.isArchived;
+            const target = hasPublicUrl ? `/berita/${article.slug}` : '/';
+            if (window.location.pathname !== target) {
+                history.replaceState(null, '', target);
+            }
+            document.title = `${article.title} - SMP Negeri 6 Petarukan`;
+        }
+
+        function renderLoadMoreButton() {
+            const wrap = document.getElementById('load-more-news-wrap');
+            if (!wrap) return;
+            const show = Boolean(articleMeta.has_more);
+            wrap.classList.toggle('hidden', !show);
+            wrap.innerHTML = show
+                ? `<button id="load-more-news-btn" type="button" onclick="loadMoreArticles()" class="w-full px-3 py-2 rounded-xl bg-brand-cream hover:bg-brand-blueLight border border-brand-blueSoft/60 text-xs font-bold text-slate-700 transition">Muat berita lainnya</button>`
+                : '';
+        }
+
+        async function loadMoreArticles() {
+            const btn = document.getElementById('load-more-news-btn');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = 'Memuat...';
+            }
+            try {
+                const response = await apiRequest(`/articles?limit=${ARTICLE_PAGE_SIZE}&offset=${articleListOffset}`, { method: 'GET' });
+                const list = Array.isArray(response) ? response : (response.data || []);
+                articleMeta = response.meta || articleMeta;
+                list.forEach(item => {
+                    if (!articlesData.some(a => a.id === Number(item.id))) {
+                        articlesData.push(normalizeArticle(item));
+                    }
+                });
+                articleListOffset += list.length;
+                renderNavBeritaDropdown();
+                renderLatestNewsSidebar();
+                renderGallerySection();
+            } catch (err) {
+                showToast(err.message || 'Gagal memuat berita lainnya.');
+                renderLoadMoreButton();
+            }
+        }
+
         async function fetchArticlesFromApi(showFeedback = false) {
             try {
-                const response = await apiRequest('/articles', { method: 'GET' });
+                const limit = Math.min(100, Math.max(ARTICLE_PAGE_SIZE, articleListOffset));
+                const response = await apiRequest(`/articles?limit=${limit}&offset=0`, { method: 'GET' });
                 const list = Array.isArray(response) ? response : (response.data || []);
 
-                articlesData = list.map(item => ({
-                    id: Number(item.id),
-                    isDraft: Boolean(item.isDraft ?? item.is_draft),
-                    isArchived: Boolean(item.isArchived ?? item.is_archived),
-                    category: item.category || 'Kegiatan Siswa',
-                    subbadge: item.subbadge || item.category || 'Informasi',
-                    title: item.title || '',
-                    author: item.author || 'Tim Jurnalistik & Humas SMPN 6 Petarukan',
-                    date: item.date || item.date_label || '',
-                    readTime: item.readTime || item.read_time || '3 menit baca',
-                    image: item.image || '/Gambar/DSC04281.JPG',
-                    caption: item.caption || item.title || '',
-                    tags: Array.isArray(item.tags) ? item.tags : [],
-                    gallery: Array.isArray(item.gallery) ? item.gallery : [],
-                    bodyHtml: item.bodyHtml || item.body_html || ''
-                }));
-
+                articleMeta = response.meta || { total: list.length, has_more: false, counts: null };
+                articlesData = list.map(normalizeArticle);
+                articleListOffset = articlesData.length;
+                extraArticles = [];
                 Object.keys(commentsByArticle).forEach(k => delete commentsByArticle[k]);
-                list.forEach(item => {
-                    const artId = Number(item.id);
-                    const rawComments = Array.isArray(item.comments) ? item.comments : [];
-                    commentsByArticle[artId] = rawComments.map(c => ({
-                        id: String(c.id),
-                        initials: c.initials || (c.name || 'SM').split(/\s+/).map(n => n[0] || '').join('').substring(0, 2).toUpperCase() || 'SM',
-                        name: c.name || 'Pengunjung',
-                        role: c.role || 'Masyarakat Umum',
-                        time: c.time || c.created_at || '',
-                        text: c.text || ''
-                    }));
-                });
 
                 renderNavBeritaDropdown();
 
-                const activeExists = articlesData.some(a => a.id === currentArticleId && (isAdminMode || canPublicViewArticle(a)));
+                if (!initialSlugHandled) {
+                    initialSlugHandled = true;
+                    if (INITIAL_ARTICLE_SLUG) {
+                        const initial = articlesData.find(a => a.slug === INITIAL_ARTICLE_SLUG)
+                            || await fetchArticleBySlug(INITIAL_ARTICLE_SLUG);
+                        if (initial) {
+                            if (!articlesData.some(a => a.id === initial.id)) extraArticles.push(initial);
+                            currentArticleId = initial.id;
+                        }
+                    }
+                }
+
+                let activeArticle = findArticle(currentArticleId);
+                if (!activeArticle && currentArticleId !== null && currentArticleSlug) {
+                    const kept = await fetchArticleBySlug(currentArticleSlug);
+                    if (kept) {
+                        extraArticles.push(kept);
+                        activeArticle = kept;
+                    }
+                }
+
+                const activeExists = Boolean(activeArticle && (isAdminMode || canPublicViewArticle(activeArticle)));
                 if (!activeExists) {
                     const firstVisible = getPublishedArticles()[0] || (isAdminMode ? articlesData[0] : null);
                     currentArticleId = firstVisible ? firstVisible.id : null;
@@ -1316,8 +1640,10 @@
             try {
                 const res = await apiRequest('/admin/me', { method: 'GET' });
                 isAdminMode = Boolean(res && res.authenticated);
+                currentUser = isAdminMode ? (res.user || null) : null;
             } catch (err) {
                 isAdminMode = false;
+                currentUser = null;
             }
             applyAdminModeUI();
         }
@@ -1380,9 +1706,25 @@
                 }
             }
 
+            const toolsBar = document.getElementById('admin-tools-bar');
+            if (toolsBar) {
+                toolsBar.classList.toggle('hidden', !isAdminMode);
+                toolsBar.classList.toggle('flex', isAdminMode);
+            }
+            document.querySelectorAll('[data-admin-role-only]').forEach(el => {
+                el.classList.toggle('hidden', !isAdminRole());
+            });
+
+            const galleryAddBtn = document.getElementById('gallery-admin-add-btn');
+            if (galleryAddBtn) {
+                galleryAddBtn.classList.toggle('hidden', !isAdminMode);
+                galleryAddBtn.classList.toggle('flex', isAdminMode);
+            }
+
             setAdminListTab(adminListTab);
             renderArticleAdminActions();
             renderCommentsSection();
+            renderGallerySection();
         }
 
         async function handleAdminToggleClick() {
@@ -1391,7 +1733,10 @@
                     await apiRequest('/admin/logout', { method: 'POST' });
                 } catch (err) {}
                 isAdminMode = false;
+                currentUser = null;
                 closeBeritaModal();
+                closeGalleryUploadModal();
+                closeAdminDialogs();
                 closeConfirmActionModal();
                 applyAdminModeUI();
                 await fetchArticlesFromApi(false);
@@ -1425,11 +1770,12 @@
             submitBtn.innerText = 'Memverifikasi...';
 
             try {
-                await apiRequest('/admin/login', {
+                const loginResult = await apiRequest('/admin/login', {
                     method: 'POST',
                     body: JSON.stringify({ email, password })
                 });
                 isAdminMode = true;
+                currentUser = loginResult.user || null;
                 passwordInput.value = '';
                 closeAdminLoginModal();
                 applyAdminModeUI();
@@ -1669,6 +2015,13 @@
             const countEl = document.getElementById('comment-count');
             if (!listEl || !countEl) return;
 
+            const activeArticle = findArticle(currentArticleId);
+            if (activeArticle && !activeArticle.detailLoaded) {
+                countEl.innerText = activeArticle.commentCount || 0;
+                listEl.innerHTML = `<div class="p-4 rounded-xl bg-brand-cream border border-brand-blueSoft/50 text-xs text-slate-500 text-center">Memuat komentar...</div>`;
+                return;
+            }
+
             const list = Array.isArray(commentsByArticle[currentArticleId]) ? commentsByArticle[currentArticleId] : [];
             countEl.innerText = list.length;
 
@@ -1787,15 +2140,52 @@
         let lightboxItems = [];
         let lightboxIndex = 0;
 
+        let standaloneGallery = [];
+
+        function getStandaloneAlbums() {
+            return [...new Set(standaloneGallery.map(g => g.album))];
+        }
+
+        function toStandalonePhoto(g) {
+            return {
+                galleryId: g.id,
+                url: g.url,
+                thumb: g.thumb || g.url,
+                caption: g.caption,
+                album: `${g.album} • Galeri Sekolah`
+            };
+        }
+
+        async function fetchGalleryFromApi() {
+            try {
+                const list = await apiRequest('/gallery', { method: 'GET' });
+                standaloneGallery = Array.isArray(list)
+                    ? list.map(g => ({
+                        id: Number(g.id),
+                        album: String(g.album || ''),
+                        caption: String(g.caption || g.album || ''),
+                        url: String(g.url || ''),
+                        thumb: String(g.thumb || g.url || '')
+                    }))
+                    : [];
+            } catch (err) {
+                standaloneGallery = [];
+            }
+            renderGallerySection();
+        }
+
         function getAlbumOptions() {
             const visibleArticles = getPublishedArticles();
-            const currentArt = articlesData.find(a => a.id === currentArticleId && (canPublicViewArticle(a) || isAdminMode)) || visibleArticles[0];
+            const currentArt = [findArticle(currentArticleId)].find(a => a && (canPublicViewArticle(a) || isAdminMode)) || visibleArticles[0];
             const options = [
                 { key: 'current', label: `Kegiatan Ini (${currentArt ? currentArt.subbadge : 'Aktif'})` },
                 { key: 'all', label: 'Semua Kegiatan' }
             ];
             visibleArticles.forEach(art => {
                 options.push({ key: String(art.id), label: art.subbadge || art.category });
+            });
+            getStandaloneAlbums().forEach((album, index) => {
+                options.push({ key: `g:${index}`, label: album });
             });
             return options;
         }
@@ -1808,20 +2198,27 @@
                     (art.gallery || []).forEach(g => {
                         list.push({
                             url: g.url,
+                            thumb: g.thumb || g.url,
                             caption: g.caption,
                             album: `${art.subbadge || art.category} • ${art.date}`
                         });
                     });
                 });
+                standaloneGallery.forEach(g => list.push(toStandalonePhoto(g)));
                 return list;
+            }
+            if (selectedGalleryAlbum.startsWith('g:')) {
+                const albumName = getStandaloneAlbums()[Number(selectedGalleryAlbum.slice(2))];
+                return standaloneGallery.filter(g => g.album === albumName).map(toStandalonePhoto);
             }
             const targetId = selectedGalleryAlbum === 'current'
                 ? currentArticleId
                 : Number(selectedGalleryAlbum);
-            const art = articlesData.find(a => a.id === targetId && (canPublicViewArticle(a) || isAdminMode)) || visibleArticles[0];
+            const art = [findArticle(targetId)].find(a => a && (canPublicViewArticle(a) || isAdminMode)) || visibleArticles[0];
             if (!art) return [];
             return (art.gallery || []).map(g => ({
                 url: g.url,
+                thumb: g.thumb || g.url,
                 caption: g.caption,
                 album: `${art.subbadge || art.category} • ${art.date}`
             }));
@@ -1832,6 +2229,10 @@
             const gridEl = document.getElementById('article-gallery-grid');
             const labelEl = document.getElementById('gallery-layout-label');
             if (!filterContainer || !gridEl) return;
+
+            if (selectedGalleryAlbum.startsWith('g:') && Number(selectedGalleryAlbum.slice(2)) >= getStandaloneAlbums().length) {
+                selectedGalleryAlbum = 'current';
+            }
 
             const albums = getAlbumOptions();
             filterContainer.innerHTML = albums.map(alb => {
@@ -1872,7 +2273,7 @@
                 return `
                     <div onclick="openLightboxAt(${idx})" class="${cardClasses}">
                         <div class="relative aspect-[4/3] w-full overflow-hidden bg-stone-900">
-                            <img src="${escapeHtml(photo.url)}"
+                            <img src="${escapeHtml(photo.thumb || photo.url)}"
                                  onerror="this.onerror=null;this.src='https://placehold.co/600x450/292524/FFFFFF?text=Dokumentasi';"
                                  alt="${escapeHtml(photo.caption)}"
                                  class="w-full h-full object-cover opacity-100">
@@ -1882,6 +2283,11 @@
                             <div class="absolute inset-0 bg-stone-950/0 group-hover:bg-stone-950/40 transition flex items-center justify-center">
                                 <i class="fa-solid fa-magnifying-glass-plus text-white opacity-0 group-hover:opacity-100 transition text-lg"></i>
                             </div>
+                            ${isAdminMode && photo.galleryId ? `
+                                <button type="button" onclick="event.stopPropagation(); requestDeleteGalleryPhoto(${Number(photo.galleryId)})" class="absolute top-2 right-2 w-7 h-7 rounded-lg bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-xs transition" title="Hapus Foto Galeri" aria-label="Hapus foto galeri">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            ` : ''}
                         </div>
                         <div class="p-2.5 bg-white border-t border-brand-blueSoft/30 flex-1">
                             <p class="text-[11px] text-slate-700 leading-snug line-clamp-2 font-medium">${escapeHtml(photo.caption)}</p>
@@ -1889,6 +2295,376 @@
                     </div>
                 `;
             }).join('');
+        }
+
+        function isAdminRole() {
+            return isAdminMode && currentUser && currentUser.role === 'admin';
+        }
+
+        function closeAdminDialogs() {
+            closePasswordModal();
+            closeUsersModal();
+            closeActivityModal();
+        }
+
+        function openPasswordModal() {
+            if (!isAdminMode) return;
+            ['pw-current', 'pw-new', 'pw-confirm'].forEach(id => { document.getElementById(id).value = ''; });
+            document.getElementById('password-modal').classList.remove('hidden');
+            syncBodyScrollLock();
+            setTimeout(() => document.getElementById('pw-current').focus(), 80);
+        }
+
+        function closePasswordModal() {
+            const modal = document.getElementById('password-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            syncBodyScrollLock();
+        }
+
+        async function handlePasswordSubmit(event) {
+            event.preventDefault();
+            const current = document.getElementById('pw-current').value;
+            const next = document.getElementById('pw-new').value;
+            const confirm = document.getElementById('pw-confirm').value;
+
+            if (next !== confirm) {
+                showToast('Konfirmasi kata sandi baru tidak sama.');
+                return;
+            }
+
+            const btn = document.getElementById('pw-submit-btn');
+            btn.disabled = true;
+            try {
+                await apiRequest('/admin/password', {
+                    method: 'PUT',
+                    body: JSON.stringify({ current_password: current, password: next, password_confirmation: confirm })
+                });
+                closePasswordModal();
+                showToast('Kata sandi berhasil diganti.');
+            } catch (err) {
+                showToast(err.message || 'Gagal mengganti kata sandi.');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        let managedUsers = [];
+        let editingUserId = null;
+
+        async function openUsersModal() {
+            if (!isAdminRole()) return;
+            document.getElementById('users-modal').classList.remove('hidden');
+            syncBodyScrollLock();
+            resetUserForm();
+            await loadUsers();
+        }
+
+        function closeUsersModal() {
+            const modal = document.getElementById('users-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            syncBodyScrollLock();
+        }
+
+        async function loadUsers() {
+            try {
+                managedUsers = await apiRequest('/admin/users', { method: 'GET' });
+                renderUsers();
+            } catch (err) {
+                showToast(err.message || 'Gagal memuat daftar akun.');
+            }
+        }
+
+        function renderUsers() {
+            const listEl = document.getElementById('users-list');
+            listEl.innerHTML = managedUsers.map(user => {
+                const isSelf = currentUser && Number(user.id) === Number(currentUser.id);
+                return `
+                    <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white border border-brand-blueSoft/60">
+                        <div class="min-w-0">
+                            <p class="font-bold text-slate-900 truncate">${escapeHtml(user.name)}${isSelf ? ' <span class="text-[10px] font-bold text-slate-500">(Anda)</span>' : ''}</p>
+                            <p class="text-xs text-slate-500 truncate">${escapeHtml(user.email)}</p>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded ${user.role === 'admin' ? 'bg-brand-lime text-slate-900' : 'bg-sky-100 text-sky-900'}">${user.role === 'admin' ? 'Admin' : 'Editor'}</span>
+                            <button type="button" onclick="editUser(${Number(user.id)})" class="px-2 py-0.5 rounded bg-brand-blueLight hover:bg-brand-blueSoft text-slate-900 text-[10px] font-bold transition">Ubah</button>
+                            ${isSelf ? '' : `<button type="button" onclick="requestDeleteUser(${Number(user.id)})" class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-600 text-rose-800 hover:text-white text-[10px] font-bold transition">Hapus</button>`}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function resetUserForm() {
+            editingUserId = null;
+            document.getElementById('user-form').reset();
+            document.getElementById('user-form-title').innerText = 'Tambah Akun Baru';
+            document.getElementById('user-form-submit').innerText = 'Tambah Akun';
+            document.getElementById('user-form-cancel').classList.add('hidden');
+            document.getElementById('user-password-input').required = true;
+            document.getElementById('user-password-hint').innerText = '*';
+        }
+
+        function editUser(userId) {
+            const user = managedUsers.find(u => Number(u.id) === Number(userId));
+            if (!user) return;
+            editingUserId = user.id;
+            document.getElementById('user-name-input').value = user.name;
+            document.getElementById('user-email-input').value = user.email;
+            document.getElementById('user-role-select').value = user.role;
+            document.getElementById('user-password-input').value = '';
+            document.getElementById('user-password-input').required = false;
+            document.getElementById('user-password-hint').innerText = '(opsional)';
+            document.getElementById('user-form-title').innerText = `Ubah Akun: ${user.name}`;
+            document.getElementById('user-form-submit').innerText = 'Simpan Perubahan';
+            document.getElementById('user-form-cancel').classList.remove('hidden');
+        }
+
+        async function handleUserFormSubmit(event) {
+            event.preventDefault();
+            const payload = {
+                name: document.getElementById('user-name-input').value.trim(),
+                email: document.getElementById('user-email-input').value.trim(),
+                role: document.getElementById('user-role-select').value
+            };
+            const password = document.getElementById('user-password-input').value;
+            if (password) payload.password = password;
+
+            const editing = editingUserId !== null;
+            const btn = document.getElementById('user-form-submit');
+            btn.disabled = true;
+            try {
+                await apiRequest(editing ? `/admin/users/${editingUserId}` : '/admin/users', {
+                    method: editing ? 'PUT' : 'POST',
+                    body: JSON.stringify(payload)
+                });
+                showToast(editing ? 'Akun berhasil diperbarui.' : 'Akun baru berhasil dibuat.');
+                resetUserForm();
+                await loadUsers();
+                await checkAdminSession();
+                if (!isAdminRole()) closeUsersModal();
+            } catch (err) {
+                showToast(err.message || 'Gagal menyimpan akun.');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        function requestDeleteUser(userId) {
+            const user = managedUsers.find(u => Number(u.id) === Number(userId));
+            if (!user) return;
+
+            openConfirmActionModal({
+                title: 'Hapus Akun',
+                desc: 'Akun ini akan dihapus permanen dan langsung dikeluarkan dari semua sesi login.',
+                itemLabel: `${user.name} (${user.email})`,
+                submitLabel: 'Hapus Akun',
+                dangerStyle: true,
+                onConfirm: async () => {
+                    try {
+                        await apiRequest(`/admin/users/${user.id}`, { method: 'DELETE' });
+                        showToast('Akun berhasil dihapus.');
+                        await loadUsers();
+                    } catch (err) {
+                        showToast(err.message || 'Gagal menghapus akun.');
+                    }
+                }
+            });
+        }
+
+        async function openActivityModal() {
+            if (!isAdminRole()) return;
+            const listEl = document.getElementById('activity-list');
+            listEl.innerHTML = `<p class="text-xs text-slate-500">Memuat log aktivitas...</p>`;
+            document.getElementById('activity-modal').classList.remove('hidden');
+            syncBodyScrollLock();
+
+            try {
+                const logs = await apiRequest('/admin/activity-logs?limit=100', { method: 'GET' });
+                if (!Array.isArray(logs) || logs.length === 0) {
+                    listEl.innerHTML = `<p class="text-xs text-slate-500">Belum ada aktivitas tercatat.</p>`;
+                    return;
+                }
+                listEl.innerHTML = logs.map(log => {
+                    const failed = log.action === 'login_failed';
+                    const when = new Date(log.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+                    return `
+                        <div class="p-2.5 rounded-lg bg-white border ${failed ? 'border-rose-200' : 'border-brand-blueSoft/50'} text-xs">
+                            <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500">
+                                <span>${escapeHtml(when)}</span>
+                                <span>${escapeHtml(log.ip_address || '')}</span>
+                            </div>
+                            <p class="text-slate-800 mt-0.5"><strong>${escapeHtml(log.user_name || 'Tidak dikenal')}</strong>: ${escapeHtml(log.description)}</p>
+                        </div>
+                    `;
+                }).join('');
+            } catch (err) {
+                listEl.innerHTML = `<p class="text-xs text-rose-700">${escapeHtml(err.message || 'Gagal memuat log aktivitas.')}</p>`;
+            }
+        }
+
+        function closeActivityModal() {
+            const modal = document.getElementById('activity-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            syncBodyScrollLock();
+        }
+
+        async function downloadBackup() {
+            if (!isAdminRole()) return;
+            const btn = document.getElementById('admin-backup-btn');
+            btn.disabled = true;
+            showToast('Menyiapkan backup, mohon tunggu...');
+            try {
+                const response = await fetch(`${API_BASE}/admin/backup`, {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/zip, application/json' }
+                });
+                if (!response.ok) {
+                    const payload = await response.json().catch(() => ({}));
+                    throw new Error(payload.message || `Gagal membuat backup (${response.status})`);
+                }
+                const blob = await response.blob();
+                const disposition = response.headers.get('Content-Disposition') || '';
+                const fileName = (disposition.match(/filename="?([^";]+)"?/) || [])[1] || 'backup-portal.zip';
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = fileName;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+                showToast('Backup berhasil diunduh. Simpan di tempat yang aman.');
+            } catch (err) {
+                showToast(err.message || 'Gagal membuat backup.');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        function openGalleryUploadModal() {
+            if (!isAdminMode) {
+                showToast('Akses ditolak. Silakan masuk Mode Admin.');
+                return;
+            }
+            document.getElementById('gallery-album-datalist').innerHTML = getStandaloneAlbums()
+                .map(album => `<option value="${escapeHtml(album)}"></option>`).join('');
+            document.getElementById('gallery-album-input').value = '';
+            document.getElementById('gallery-caption-input').value = '';
+            document.getElementById('gallery-files-input').value = '';
+            document.getElementById('gallery-files-info').innerText = 'JPG, PNG, atau WEBP. Maksimal 20 foto, masing-masing 2,5 MB.';
+            document.getElementById('gallery-upload-modal').classList.remove('hidden');
+            syncBodyScrollLock();
+            setTimeout(() => document.getElementById('gallery-album-input').focus(), 80);
+        }
+
+        function closeGalleryUploadModal() {
+            const modal = document.getElementById('gallery-upload-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            syncBodyScrollLock();
+        }
+
+        function getValidGalleryFiles(fileList) {
+            const files = Array.from(fileList || []);
+            const valid = [];
+            const rejected = [];
+            files.forEach(file => {
+                const validType = ALLOWED_IMAGE_TYPES.includes(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
+                if (validType && file.size <= MAX_IMAGE_BYTES) {
+                    valid.push(file);
+                } else {
+                    rejected.push(`${file.name} (${validType ? 'ukuran > 2,5 MB' : 'format tidak didukung'})`);
+                }
+            });
+            return { valid, rejected };
+        }
+
+        function handleGalleryFilesChange(event) {
+            const { valid, rejected } = getValidGalleryFiles(event.target.files);
+            const info = document.getElementById('gallery-files-info');
+            let text = `${valid.length} foto siap diunggah.`;
+            if (valid.length > 20) text = 'Maksimal 20 foto sekali unggah.';
+            if (rejected.length > 0) text += ` Dilewati: ${rejected.join(', ')}.`;
+            info.innerText = text;
+        }
+
+        async function handleGalleryUploadSubmit(event) {
+            event.preventDefault();
+            if (!isAdminMode) {
+                showToast('Akses ditolak. Silakan masuk Mode Admin.');
+                return;
+            }
+
+            const album = document.getElementById('gallery-album-input').value.trim();
+            const caption = document.getElementById('gallery-caption-input').value.trim();
+            const { valid, rejected } = getValidGalleryFiles(document.getElementById('gallery-files-input').files);
+
+            if (!album) {
+                showToast('Nama album wajib diisi.');
+                return;
+            }
+            if (valid.length === 0) {
+                showToast(rejected.length > 0 ? `File dilewati: ${rejected.join(', ')}` : 'Pilih minimal satu foto.');
+                return;
+            }
+            if (valid.length > 20) {
+                showToast('Maksimal 20 foto sekali unggah.');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('album', album);
+            formData.append('caption', caption);
+            valid.forEach(file => formData.append('photos[]', file));
+
+            const submitBtn = document.getElementById('gallery-upload-submit-btn');
+            submitBtn.disabled = true;
+            submitBtn.innerText = 'Mengunggah...';
+
+            try {
+                await apiRequest('/gallery', { method: 'POST', body: formData });
+                await fetchGalleryFromApi();
+                const albumIndex = getStandaloneAlbums().indexOf(album);
+                if (albumIndex >= 0) selectedGalleryAlbum = `g:${albumIndex}`;
+                renderGallerySection();
+                closeGalleryUploadModal();
+                showToast(rejected.length > 0
+                    ? `${valid.length} foto diunggah. Dilewati: ${rejected.join(', ')}`
+                    : `${valid.length} foto berhasil ditambahkan ke galeri.`);
+            } catch (err) {
+                showToast(err.message || 'Gagal mengunggah foto galeri.');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerText = 'Unggah Foto';
+            }
+        }
+
+        function requestDeleteGalleryPhoto(photoId) {
+            if (!isAdminMode) {
+                showToast('Akses ditolak. Silakan masuk Mode Admin.');
+                return;
+            }
+            const target = standaloneGallery.find(g => g.id === photoId);
+            if (!target) return;
+
+            openConfirmActionModal({
+                title: 'Hapus Foto Galeri',
+                desc: 'Foto ini akan dihapus secara permanen dari galeri dan penyimpanan server.',
+                itemLabel: `${target.album}: ${target.caption}`,
+                submitLabel: 'Hapus Foto',
+                dangerStyle: true,
+                onConfirm: async () => {
+                    try {
+                        await apiRequest(`/gallery/${photoId}`, { method: 'DELETE' });
+                        await fetchGalleryFromApi();
+                        showToast('Foto galeri berhasil dihapus.');
+                    } catch (err) {
+                        showToast(err.message || 'Gagal menghapus foto galeri.');
+                    }
+                }
+            });
         }
 
         function toggleGalleryLayoutMode() {
@@ -1997,7 +2773,7 @@
             return blocks.map(el => (el.innerText || '').trim()).filter(Boolean).join('\n\n');
         }
 
-        function openBeritaModal(articleIdToEdit = null) {
+        async function openBeritaModal(articleIdToEdit = null) {
             if (!isAdminMode) {
                 showToast('Akses ditolak. Silakan masuk ke Mode Admin terlebih dahulu.');
                 handleAdminToggleClick();
@@ -2010,6 +2786,11 @@
             if (articleIdToEdit !== null && articleIdToEdit !== undefined) {
                 const target = articlesData.find(a => a.id === articleIdToEdit);
                 if (!target) return;
+
+                if (!target.detailLoaded) {
+                    await ensureArticleDetail(target);
+                    if (!target.detailLoaded) return;
+                }
 
                 editingArticleId = target.id;
                 document.getElementById('berita-modal-title').innerText = 'Edit Berita SMPN 6 Petarukan';
@@ -2043,7 +2824,7 @@
             } else {
                 editingArticleId = null;
                 document.getElementById('berita-modal-title').innerText = 'Tambah Berita Baru SMPN 6 Petarukan';
-                document.getElementById('berita-submit-label').innerText = 'Simpan ke Database';
+                document.getElementById('berita-submit-label').innerText = 'Upload';
 
                 document.getElementById('new-berita-title').value = '';
                 document.getElementById('new-berita-category').value = 'Kegiatan Siswa';
@@ -2156,7 +2937,7 @@
                 adminListTab = isDraft ? 'draft' : 'published';
                 if (targetId) currentArticleId = targetId;
                 await fetchArticlesFromApi(false);
-                showToast(isDraft ? 'Berita disimpan sebagai Draf.' : 'Berita berhasil disimpan ke database!');
+                showToast(isDraft ? 'Berita disimpan sebagai Draft.' : 'Berita berhasil disimpan ke database!');
             } catch (err) {
                 showToast(err.message || 'Gagal menyimpan berita ke server.');
             } finally {
@@ -2203,8 +2984,8 @@
                 icon: "fa-solid fa-user-tie",
                 html: `
                     <div class="flex flex-col sm:flex-row gap-5 items-start">
-                        <div class="w-24 h-24 rounded-2xl bg-brand-navy text-brand-lime flex items-center justify-center shrink-0 text-3xl shadow">
-                            <i class="fa-solid fa-user-graduate"></i>
+                        <div class="w-24 h-24 rounded-2xl bg-brand-navy overflow-hidden shrink-0 shadow">
+                            <img src="/Gambar/setengah_badan.jpg.jpeg" alt="Kepala SMP Negeri 6 Petarukan" class="w-full h-full object-cover object-top">
                         </div>
                         <div class="space-y-3 text-sm text-slate-700 leading-relaxed">
                             <p class="font-semibold text-slate-900">Assalamu’alaikum Warahmatullahi Wabarakatuh, Salam Sejahtera bagi kita semua.</p>
@@ -2437,6 +3218,15 @@
                 kurikulum: publishedArticles.filter(a => a.category === 'Kurikulum').length,
                 pengumuman: publishedArticles.filter(a => a.category === 'Pengumuman').length
             };
+            const serverCounts = articleMeta.counts;
+            if (serverCounts) {
+                const byCategory = serverCounts.categories || {};
+                counts.all = serverCounts.published ?? counts.all;
+                counts.kegiatan = byCategory['Kegiatan Siswa'] || 0;
+                counts.prestasi = byCategory['Prestasi'] || 0;
+                counts.kurikulum = byCategory['Kurikulum'] || 0;
+                counts.pengumuman = byCategory['Pengumuman'] || 0;
+            }
             const setText = (id, val) => {
                 const el = document.getElementById(id);
                 if (el) el.innerText = val;
@@ -2446,9 +3236,9 @@
             setText('cat-count-prestasi', counts.prestasi);
             setText('cat-count-kurikulum', counts.kurikulum);
             setText('cat-count-pengumuman', counts.pengumuman);
-            setText('admin-published-count', publishedArticles.length);
-            setText('admin-draft-count', draftArticles.length);
-            setText('admin-archived-count', archivedArticles.length);
+            setText('admin-published-count', serverCounts?.published ?? publishedArticles.length);
+            setText('admin-draft-count', serverCounts?.draft ?? draftArticles.length);
+            setText('admin-archived-count', serverCounts?.archived ?? archivedArticles.length);
         }
 
         function refreshOpenCategoryPanel() {
@@ -2495,7 +3285,7 @@
                         panel.innerHTML = matched.map(item => `
                             <button type="button" onclick="loadArticle(${item.id}); document.getElementById('artikel-konten').scrollIntoView({ behavior: 'smooth', block: 'start' });"
                                     class="w-full text-left p-2.5 rounded-xl bg-brand-cream hover:bg-brand-goldLight border border-brand-blueSoft/50 transition flex items-center gap-2.5">
-                                <img src="${escapeHtml(item.image)}" onerror="this.onerror=null;this.src='https://placehold.co/120x120/292524/FFFFFF?text=SMPN+6';"
+                                <img src="${escapeHtml(item.thumb || item.image)}" onerror="this.onerror=null;this.src='https://placehold.co/120x120/292524/FFFFFF?text=SMPN+6';"
                                      alt="${escapeHtml(item.title)}" class="w-11 h-11 rounded-lg object-cover shrink-0">
                                 <div class="min-w-0 flex-1">
                                     <p class="text-xs font-bold text-slate-900 line-clamp-2 leading-snug">${escapeHtml(item.title)}</p>
@@ -2520,6 +3310,7 @@
         function renderLatestNewsSidebar() {
             updateCategoryCounts();
             refreshOpenCategoryPanel();
+            renderLoadMoreButton();
 
             const headingEl = document.getElementById('sidebar-news-heading');
             if (headingEl) {
@@ -2544,7 +3335,7 @@
 
             if (listToShow.length === 0) {
                 const emptyMsg = isAdminMode && adminListTab === 'draft'
-                    ? 'Belum ada berita berstatus Draf.'
+                    ? 'Belum ada berita berstatus Draft.'
                     : (isAdminMode && adminListTab === 'archived'
                         ? 'Belum ada berita yang diarsipkan.'
                         : 'Belum ada berita terbit.');
@@ -2595,7 +3386,7 @@
                     <article onclick="loadArticle(${article.id})" 
                              class="group cursor-pointer flex gap-3.5 p-2.5 rounded-xl transition ${isActive ? 'bg-brand-blueLight border border-brand-blueSoft' : 'hover:bg-brand-cream border border-transparent'}">
                         <div class="w-20 h-20 rounded-xl overflow-hidden shrink-0 bg-brand-cream border border-brand-blueSoft/60">
-                            <img src="${escapeHtml(article.image)}" 
+                            <img src="${escapeHtml(article.thumb || article.image)}" 
                                  onerror="this.onerror=null;this.src='https://placehold.co/200x200/292524/FFFFFF?text=SMPN+6';"
                                  alt="${escapeHtml(article.title)}" 
                                  class="w-full h-full object-cover">
@@ -2621,10 +3412,11 @@
         }
 
         function loadArticle(id) {
-            const article = articlesData.find(item => item.id === id);
+            const article = findArticle(id);
             if (!article) return;
 
             currentArticleId = id;
+            currentArticleSlug = article.slug;
             if (selectedGalleryAlbum !== 'all') {
                 selectedGalleryAlbum = 'current';
             }
@@ -2640,11 +3432,13 @@
 
             document.getElementById('article-image').src = article.image;
             document.getElementById('article-caption').innerHTML = `<i class="fa-solid fa-camera text-slate-500 mt-0.5"></i><span>${escapeHtml(article.caption)}</span>`;
-            document.getElementById('article-body').innerHTML = article.bodyHtml;
+            renderArticleBody(article);
 
             renderArticleAdminActions();
             renderGallerySection();
             renderCommentsSection();
+            syncArticleUrl(article);
+            ensureArticleDetail(article);
 
             const tagsContainer = document.getElementById('article-tags');
             tagsContainer.innerHTML = article.tags.map(tag => `
@@ -2680,16 +3474,21 @@
             executeSearch(keyword);
         }
 
-        function executeSearch(query) {
-            const lowerQ = query.toLowerCase();
-            const searchablePool = isAdminMode ? articlesData : getPublishedArticles();
-            const results = searchablePool.filter(a => 
-                a.title.toLowerCase().includes(lowerQ) || 
-                a.category.toLowerCase().includes(lowerQ) ||
-                a.subbadge.toLowerCase().includes(lowerQ) ||
-                a.tags.some(t => t.toLowerCase().includes(lowerQ)) ||
-                a.bodyHtml.toLowerCase().includes(lowerQ)
-            );
+        async function executeSearch(query) {
+            let results = [];
+            try {
+                const response = await apiRequest(`/articles/search?q=${encodeURIComponent(query)}`, { method: 'GET' });
+                results = (response.data || []).map(item => {
+                    const known = findArticle(Number(item.id));
+                    if (known) return known;
+                    const fresh = normalizeArticle(item);
+                    extraArticles.push(fresh);
+                    return fresh;
+                });
+            } catch (err) {
+                showToast(err.message || 'Pencarian gagal. Coba lagi.');
+                return;
+            }
 
             const banner = document.getElementById('search-results-banner');
             const listEl = document.getElementById('search-results-list');
@@ -2705,7 +3504,7 @@
             } else {
                 listEl.innerHTML = results.map(item => `
                     <div onclick="loadArticle(${item.id}); clearSearch();" class="cursor-pointer p-3.5 rounded-xl bg-brand-cream hover:bg-brand-blueLight border border-brand-blueSoft/60 hover:border-brand-navy transition flex gap-3.5 items-center">
-                        <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" class="w-16 h-16 rounded-lg object-cover shrink-0">
+                        <img src="${escapeHtml(item.thumb || item.image)}" alt="${escapeHtml(item.title)}" class="w-16 h-16 rounded-lg object-cover shrink-0">
                         <div>
                             <span class="text-[10px] font-bold uppercase text-slate-600">${escapeHtml(item.category)}</span>
                             <h4 class="font-heading font-bold text-sm text-slate-900 line-clamp-2">${escapeHtml(item.title)}</h4>
@@ -2726,7 +3525,9 @@
             const data = schoolInfoModals[sectionKey];
             if (!data) return;
             document.getElementById('info-modal-title').innerText = data.title;
-            document.getElementById('info-modal-icon').className = `${data.icon} text-lg`;
+            document.getElementById('info-modal-icon-wrap').innerHTML = data.iconImage
+                ? `<img id="info-modal-icon" src="${escapeHtml(data.iconImage)}" alt="" class="w-full h-full object-cover object-top">`
+                : `<i id="info-modal-icon" class="${escapeHtml(data.icon)} text-lg"></i>`;
             document.getElementById('info-modal-content').innerHTML = data.html;
             document.getElementById('info-modal').classList.remove('hidden');
             syncBodyScrollLock();
@@ -2822,7 +3623,11 @@
 
         function shareArticle(platform) {
             const title = encodeURIComponent(document.getElementById('article-title').innerText + ' - SMP Negeri 6 Petarukan');
-            const url = encodeURIComponent(window.location.href);
+            const current = findArticle(currentArticleId);
+            const shareLink = current && current.slug && !current.isDraft && !current.isArchived
+                ? `${window.location.origin}/berita/${current.slug}`
+                : window.location.origin;
+            const url = encodeURIComponent(shareLink);
             let shareUrl = '';
 
             if (platform === 'whatsapp') {
@@ -2878,6 +3683,8 @@
                 closeInfoModal();
                 closeBeritaModal();
                 closeAdminLoginModal();
+                closeGalleryUploadModal();
+                closeAdminDialogs();
                 closeConfirmActionModal();
                 document.getElementById('header-search-modal').classList.add('hidden');
                 syncBodyScrollLock();
@@ -2892,6 +3699,12 @@
 
             await checkAdminSession();
             await fetchArticlesFromApi(false);
+            await fetchGalleryFromApi();
+            urlSyncEnabled = true;
+
+            if (INITIAL_ARTICLE_SLUG && currentArticleId !== null) {
+                document.getElementById('artikel-konten')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
         });
     </script>
 </body>

@@ -4,10 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Article extends Model
 {
     protected $fillable = [
+        'slug',
         'category',
         'subbadge',
         'title',
@@ -27,6 +29,32 @@ class Article extends Model
         'is_draft' => 'boolean',
         'is_archived' => 'boolean',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Article $article) {
+            $article->slug ??= static::makeSlug($article->title);
+        });
+    }
+
+    public static function makeSlug(string $title): string
+    {
+        $base = Str::slug(Str::limit($title, 80, '')) ?: 'berita';
+
+        // 'search' would collide with the /api/articles/search route.
+        if ($base === 'search') {
+            $base = 'search-berita';
+        }
+
+        $slug = $base;
+        $suffix = 2;
+
+        while (static::where('slug', $slug)->exists()) {
+            $slug = $base.'-'.$suffix++;
+        }
+
+        return $slug;
+    }
 
     public function galleries(): HasMany
     {

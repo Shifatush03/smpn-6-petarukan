@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             $admin->forceFill([
                 'name' => config('portal.admin.name'),
                 'password' => $password,
+                'role' => User::ROLE_ADMIN,
             ])->save();
 
             if (! config('portal.admin.password')) {

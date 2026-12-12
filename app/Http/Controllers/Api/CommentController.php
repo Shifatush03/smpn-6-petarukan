@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\Article;
 use App\Models\Comment;
 use Illuminate\Http\Request;
@@ -35,7 +36,11 @@ class CommentController extends Controller
 
     public function destroy(Comment $comment)
     {
+        $article = $comment->article;
         $comment->delete();
+
+        ActivityLog::record('comment_delete', 'Menghapus komentar pada berita: '.($article?->title ?? '-'));
+
         return response()->json(['deleted' => true]);
     }
 }
